@@ -1,0 +1,15 @@
+from math import sqrt
+ml = []
+num = int(input("Enter the number of elements in your list: "))
+for i in range(num):
+    val = float(input("Enter the element: "))
+    ml.append(val)
+print("The length of list1 is", len(ml))
+print("List Contents", ml)
+total = sum(ml)
+mean = total / num
+variance = sum((elem - mean) ** 2 for elem in ml) / num
+SD = sqrt(variance)
+print("Mean =", mean)
+print("Variance =", variance)
+print("Standard Deviation = %.2f" % SD)

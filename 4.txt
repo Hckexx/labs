@@ -1,0 +1,25 @@
+import string
+import os.path
+import sys
+
+fname = input("Enter the filename: ")
+if not os.path.isfile(fname):
+    print("File", fname, "doesn't exist")
+    sys.exit(0)
+
+with open(fname, "r") as infile:
+    filecontents = ""
+    for line in infile:
+        for ch in line:
+            filecontents += ch if ch not in string.punctuation else " "
+
+wordFreq = {}
+for word in filecontents.split():
+    wordFreq[word] = wordFreq.get(word, 0) + 1
+
+sortedWordFreq = sorted(wordFreq.items(), key=lambda x: x[1], reverse=True)
+print("\n===================================================")
+print("10 most frequently appearing words with their count")
+print("===================================================")
+for word, count in sortedWordFreq[:10]:
+    print(word, "occurs", count, "times")
