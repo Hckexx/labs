@@ -1,0 +1,579 @@
+"""
+NEON BREACH
+A tiny arcade game built entirely with Python's standard-library turtle graphics.
+
+HOW TO PLAY
+------------
+1. Save this file as neon_breach.py (or run it directly from the lab PC).
+2. Run: python neon_breach.py
+3. Click the game window if the keyboard doesn't respond.
+
+Controls:
+    WASD / Arrow keys : Move
+    SPACE             : Fire
+    P                 : Pause / resume
+    M                 : Toggle sound-like screen shake (visual effects)
+    ESC               : Quit
+
+No external packages or image files required. Python + tkinter are enough.
+"""
+
+import turtle
+import random
+import math
+import time
+
+# ----------------------------- CONFIGURATION -----------------------------
+
+WIDTH, HEIGHT = 900, 650
+HALF_W, HALF_H = WIDTH // 2, HEIGHT // 2
+FPS_DELAY = 0.016
+PLAYER_SPEED = 5.0
+BULLET_SPEED = 11
+MAX_PARTICLES = 260
+
+BG = "#070914"
+CYAN = "#48F5E8"
+PINK = "#FF4F9A"
+GOLD = "#FFD166"
+WHITE = "#F4F7FF"
+PURPLE = "#9B7BFF"
+GREEN = "#8CFF98"
+RED = "#FF5D73"
+
+# ------------------------------- GAME DATA -------------------------------
+
+class Game:
+    def __init__(self):
+        self.screen = turtle.Screen()
+        self.screen.setup(WIDTH, HEIGHT)
+        self.screen.title("NEON BREACH // Arcade")
+        self.screen.bgcolor(BG)
+        self.screen.tracer(0)
+        self.screen.listen()
+
+        self.running = False
+        self.paused = False
+        self.game_over = False
+        self.started = False
+        self.shake_enabled = True
+        self.shake = 0
+        self.frame = 0
+        self.score = 0
+        self.best = 0
+        self.lives = 3
+        self.wave = 1
+        self.combo = 0
+        self.combo_timer = 0
+        self.fire_cooldown = 0
+        self.invulnerable = 0
+        self.spawn_timer = 0
+        self.boss = None
+        self.boss_spawned = False
+        self.power_timer = 0
+        self.powerups = []
+        self.bullets = []
+        self.enemies = []
+        self.enemy_bullets = []
+        self.particles = []
+        self.stars = []
+        self.keys = set()
+        self.message_timer = 0
+
+        self.pen = turtle.Turtle(visible=False)
+        self.pen.speed(0)
+        self.pen.penup()
+
+        self.player = turtle.Turtle()
+        self.player.shape("triangle")
+        self.player.color(CYAN)
+        self.player.penup()
+        self.player.speed(0)
+        self.player.setheading(90)
+        self.player.goto(0, -210)
+        self.player.shapesize(1.25, 1.25)
+
+        self.make_stars()
+        self.bind_keys()
+        self.show_intro()
+        self.loop()
+
+    # ------------------------------- SETUP --------------------------------
+
+    def make_stars(self):
+        for _ in range(90):
+            s = turtle.Turtle(visible=False)
+            s.penup()
+            s.speed(0)
+            s.shape("circle")
+            size = random.choice([1, 1, 2, 2, 3])
+            s.shapesize(size / 3)
+            s.color(random.choice(["#26304C", "#354565", "#4B5878", "#65718D"]))
+            s.goto(random.randint(-HALF_W, HALF_W),
+                   random.randint(-HALF_H, HALF_H))
+            self.stars.append([s, random.uniform(0.5, 2.0)])
+
+    def bind_keys(self):
+        for key in ("w", "a", "s", "d", "Up", "Down", "Left", "Right",
+                    "space", "p", "m", "Escape", "Return"):
+            self.screen.onkeypress(lambda k=key: self.key_down(k), key)
+            self.screen.onkeyrelease(lambda k=key: self.key_up(k), key)
+
+    def key_down(self, key):
+        self.keys.add(key)
+        if key in ("Return", "space") and not self.started:
+            self.start_game()
+        elif key == "p" and self.started and not self.game_over:
+            self.paused = not self.paused
+        elif key == "m":
+            self.shake_enabled = not self.shake_enabled
+        elif key == "Escape":
+            self.screen.bye()
+
+    def key_up(self, key):
+        self.keys.discard(key)
+
+    def show_intro(self):
+        self.pen.clear()
+        self.write(0, 145, "N E O N   B R E A C H", 30, CYAN, "bold")
+        self.write(0, 92, "THE ARCADE CABINET FROM THE FUTURE", 10, PURPLE)
+        self.write(0, 15, "A hostile signal has entered the grid.", 14, WHITE)
+        self.write(0, -15, "Pilot your ship. Break the incoming waves.", 14, WHITE)
+        self.write(0, -100, "WASD / ARROWS  -  MOVE       SPACE  -  FIRE", 11, GOLD)
+        self.write(0, -132, "P  -  PAUSE       M  -  SCREEN SHAKE       ESC  -  QUIT", 9, "#9AA6C6")
+        self.write(0, -205, "PRESS ENTER OR SPACE TO JACK IN", 16, PINK)
+        self.write(0, -260, "TIP: Keep moving. The grid remembers where you were.", 9, "#64708F")
+
+    def start_game(self):
+        if self.started:
+            return
+        self.started = True
+        self.running = True
+        self.pen.clear()
+        self.player.showturtle()
+        self.player.goto(0, -220)
+        self.player.setheading(90)
+
+    # ------------------------------ DRAWING -------------------------------
+
+    def write(self, x, y, text, size=12, color=WHITE, font="normal"):
+        self.pen.goto(x, y)
+        self.pen.color(color)
+        self.pen.write(text, align="center",
+                       font=("Arial", size, font))
+
+    def hud(self):
+        self.pen.clear()
+        self.pen.color("#18213B")
+        self.pen.pensize(2)
+        self.pen.goto(-HALF_W + 12, HALF_H - 48)
+        self.pen.pendown()
+        self.pen.goto(HALF_W - 12, HALF_H - 48)
+        self.pen.penup()
+
+        self.pen.goto(-HALF_W + 22, HALF_H - 34)
+        self.pen.color(CYAN)
+        self.pen.write("NEON BREACH", font=("Arial", 12, "bold"))
+        self.pen.goto(0, HALF_H - 34)
+        self.pen.color(WHITE)
+        self.pen.write("SCORE  {:07d}".format(self.score),
+                       align="center", font=("Consolas", 12, "bold"))
+        self.pen.goto(HALF_W - 22, HALF_H - 34)
+        self.pen.color(PINK)
+        self.pen.write("LIVES  " + "◆ " * self.lives,
+                       align="right", font=("Arial", 11, "bold"))
+        self.pen.goto(-HALF_W + 22, HALF_H - 66)
+        self.pen.color(GOLD)
+        self.pen.write("WAVE {}".format(self.wave),
+                       font=("Arial", 10, "bold"))
+        self.pen.goto(HALF_W - 22, HALF_H - 66)
+        self.pen.color(PURPLE)
+        self.pen.write("COMBO x{}".format(max(1, self.combo)),
+                       align="right", font=("Arial", 10, "bold"))
+
+        if self.boss:
+            self.pen.goto(0, HALF_H - 88)
+            self.pen.color(RED)
+            self.pen.write("SIGNAL OVERLORD  [{}/{}]".format(
+                max(0, int(self.boss["hp"])), self.boss["max_hp"]),
+                align="center", font=("Arial", 9, "bold"))
+
+    def draw_text_overlay(self, title, subtitle):
+        self.write(0, 35, title, 28, PINK, "bold")
+        self.write(0, -5, subtitle, 12, WHITE)
+
+    def draw_rect(self, x, y, w, h, color):
+        self.pen.color(color)
+        self.pen.pensize(1)
+        self.pen.goto(x - w / 2, y - h / 2)
+        self.pen.pendown()
+        for _ in range(2):
+            self.pen.forward(w)
+            self.pen.left(90)
+            self.pen.forward(h)
+            self.pen.left(90)
+        self.pen.penup()
+
+    # ------------------------------- EFFECTS ------------------------------
+
+    def particle_burst(self, x, y, color, amount=12, force=4):
+        for _ in range(amount):
+            if len(self.particles) >= MAX_PARTICLES:
+                break
+            angle = random.random() * math.tau
+            speed = random.uniform(1, force)
+            self.particles.append({
+                "x": x, "y": y,
+                "vx": math.cos(angle) * speed,
+                "vy": math.sin(angle) * speed,
+                "life": random.randint(12, 30),
+                "max": 30,
+                "color": color,
+                "size": random.choice([2, 3, 4])
+            })
+
+    def update_particles(self):
+        for p in self.particles[:]:
+            p["x"] += p["vx"]
+            p["y"] += p["vy"]
+            p["vx"] *= 0.96
+            p["vy"] *= 0.96
+            p["life"] -= 1
+            if p["life"] <= 0:
+                self.particles.remove(p)
+                continue
+            self.pen.goto(p["x"], p["y"])
+            self.pen.dot(p["size"], p["color"])
+
+    def update_stars(self):
+        for star, speed in self.stars:
+            x, y = star.position()
+            y -= speed
+            if y < -HALF_H:
+                y = HALF_H
+                x = random.randint(-HALF_W, HALF_W)
+            star.goto(x, y)
+
+    # ------------------------------- SPAWNING ------------------------------
+
+    def spawn_enemy(self):
+        kind = random.choices(["drone", "tank", "zigzag"],
+                              weights=[65, 15, 20])[0]
+        if kind == "tank":
+            hp, speed, radius, color, points = 3, 1.15, 19, GOLD, 35
+        elif kind == "zigzag":
+            hp, speed, radius, color, points = 1, 2.5, 13, PURPLE, 20
+        else:
+            hp, speed, radius, color, points = 1, 1.7, 15, PINK, 15
+
+        self.enemies.append({
+            "x": random.randint(-HALF_W + 35, HALF_W - 35),
+            "y": HALF_H + 25,
+            "hp": hp, "speed": speed + self.wave * 0.10,
+            "radius": radius, "color": color, "points": points,
+            "phase": random.random() * 6,
+            "kind": kind, "shoot": random.randint(65, 130)
+        })
+
+    def spawn_boss(self):
+        hp = 18 + self.wave * 5
+        self.boss = {
+            "x": 0, "y": HALF_H - 145, "hp": hp,
+            "max_hp": hp, "phase": 0, "shoot": 50
+        }
+        self.boss_spawned = True
+        self.message_timer = 100
+        self.particle_burst(0, HALF_H - 145, RED, 55, 7)
+
+    def spawn_powerup(self, x, y):
+        kind = random.choice(["heart", "rapid", "shield"])
+        color = {"heart": RED, "rapid": GOLD, "shield": CYAN}[kind]
+        self.powerups.append({"x": x, "y": y, "kind": kind, "color": color})
+
+    # ------------------------------- COMBAT --------------------------------
+
+    def fire(self):
+        if self.fire_cooldown > 0:
+            return
+        x, y = self.player.position()
+        self.bullets.append({"x": x, "y": y + 20, "speed": BULLET_SPEED})
+        self.particle_burst(x, y + 13, CYAN, 3, 2)
+        self.fire_cooldown = 6
+
+    def enemy_fire(self, x, y, aimed=False):
+        px, py = self.player.position()
+        dx, dy = px - x, py - y
+        length = max(1, math.hypot(dx, dy))
+        if aimed:
+            vx, vy = dx / length * 3.2, dy / length * 3.2
+        else:
+            vx, vy = random.uniform(-1.2, 1.2), -3.0
+        self.enemy_bullets.append({"x": x, "y": y, "vx": vx, "vy": vy})
+
+    def destroy_enemy(self, enemy):
+        if enemy not in self.enemies:
+            return
+        self.enemies.remove(enemy)
+        self.score += enemy["points"] * max(1, self.combo)
+        self.combo = min(9, self.combo + 1)
+        self.combo_timer = 100
+        self.particle_burst(enemy["x"], enemy["y"], enemy["color"], 18, 5)
+        if random.random() < 0.08:
+            self.spawn_powerup(enemy["x"], enemy["y"])
+
+    def hit_player(self):
+        if self.invulnerable > 0:
+            return
+        self.lives -= 1
+        self.combo = 0
+        self.invulnerable = 100
+        x, y = self.player.position()
+        self.particle_burst(x, y, RED, 35, 7)
+        self.shake = 12
+        if self.lives <= 0:
+            self.end_game()
+
+    # ------------------------------- UPDATES ------------------------------
+
+    def move_player(self):
+        x, y = self.player.position()
+        dx = 0
+        dy = 0
+        if "a" in self.keys or "Left" in self.keys:
+            dx -= PLAYER_SPEED
+        if "d" in self.keys or "Right" in self.keys:
+            dx += PLAYER_SPEED
+        if "w" in self.keys or "Up" in self.keys:
+            dy += PLAYER_SPEED
+        if "s" in self.keys or "Down" in self.keys:
+            dy -= PLAYER_SPEED
+        x = max(-HALF_W + 22, min(HALF_W - 22, x + dx))
+        y = max(-HALF_H + 25, min(HALF_H - 65, y + dy))
+        self.player.goto(x, y)
+        if dx or dy:
+            self.player.setheading(90 + math.degrees(math.atan2(dy, dx)) - 90)
+        if "space" in self.keys:
+            self.fire()
+
+    def update_bullets(self):
+        for b in self.bullets[:]:
+            b["y"] += b["speed"]
+            self.pen.goto(b["x"], b["y"])
+            self.pen.dot(7, CYAN)
+            if b["y"] > HALF_H:
+                self.bullets.remove(b)
+                continue
+            for e in self.enemies[:]:
+                if math.hypot(b["x"] - e["x"], b["y"] - e["y"]) < e["radius"] + 8:
+                    if b in self.bullets:
+                        self.bullets.remove(b)
+                    e["hp"] -= 1
+                    self.particle_burst(b["x"], b["y"], e["color"], 4, 2)
+                    if e["hp"] <= 0:
+                        self.destroy_enemy(e)
+                    break
+            if self.boss and b in self.bullets:
+                if math.hypot(b["x"] - self.boss["x"],
+                              b["y"] - self.boss["y"]) < 43:
+                    self.bullets.remove(b)
+                    self.boss["hp"] -= 1
+                    self.particle_burst(b["x"], b["y"], RED, 3, 2)
+                    if self.boss["hp"] <= 0:
+                        self.score += 500 + self.wave * 100
+                        self.particle_burst(self.boss["x"], self.boss["y"],
+                                            GOLD, 90, 9)
+                        self.boss = None
+                        self.wave += 1
+                        self.boss_spawned = False
+                        self.message_timer = 120
+
+    def update_enemies(self):
+        px, py = self.player.position()
+        for e in self.enemies[:]:
+            e["y"] -= e["speed"]
+            if e["kind"] == "zigzag":
+                e["x"] += math.sin(self.frame * 0.09 + e["phase"]) * 2.8
+            elif e["kind"] == "drone":
+                e["x"] += math.sin(self.frame * 0.035 + e["phase"]) * 0.7
+            e["shoot"] -= 1
+            if e["shoot"] <= 0 and e["y"] < HALF_H - 80:
+                self.enemy_fire(e["x"], e["y"], e["kind"] == "tank")
+                e["shoot"] = random.randint(85, 150)
+            self.pen.goto(e["x"], e["y"])
+            self.pen.dot(e["radius"] * 2, e["color"])
+            self.pen.goto(e["x"], e["y"])
+            self.pen.dot(5, BG)
+            if math.hypot(px - e["x"], py - e["y"]) < e["radius"] + 12:
+                self.destroy_enemy(e)
+                self.hit_player()
+            elif e["y"] < -HALF_H - 20:
+                self.enemies.remove(e)
+                self.combo = 0
+
+    def update_enemy_bullets(self):
+        px, py = self.player.position()
+        for b in self.enemy_bullets[:]:
+            b["x"] += b["vx"]
+            b["y"] += b["vy"]
+            self.pen.goto(b["x"], b["y"])
+            self.pen.dot(8, RED)
+            if b["y"] < -HALF_H - 10 or abs(b["x"]) > HALF_W:
+                self.enemy_bullets.remove(b)
+            elif math.hypot(px - b["x"], py - b["y"]) < 17:
+                self.enemy_bullets.remove(b)
+                self.hit_player()
+
+    def update_boss(self):
+        if not self.boss:
+            return
+        b = self.boss
+        b["phase"] += 0.035
+        b["x"] = math.sin(b["phase"]) * 270
+        b["y"] = HALF_H - 145 + math.sin(b["phase"] * 2) * 13
+        b["shoot"] -= 1
+        if b["shoot"] <= 0:
+            self.enemy_fire(b["x"] - 18, b["y"] - 20, True)
+            self.enemy_fire(b["x"] + 18, b["y"] - 20, True)
+            b["shoot"] = 34
+        self.pen.goto(b["x"], b["y"])
+        self.pen.dot(86, "#5A173F")
+        self.pen.goto(b["x"], b["y"])
+        self.pen.dot(64, RED)
+        self.pen.goto(b["x"], b["y"])
+        self.pen.dot(25, GOLD)
+        self.pen.goto(b["x"], b["y"] - 3)
+        self.pen.dot(9, BG)
+
+    def update_powerups(self):
+        px, py = self.player.position()
+        for p in self.powerups[:]:
+            p["y"] -= 1.8
+            self.pen.goto(p["x"], p["y"])
+            self.pen.dot(17, p["color"])
+            self.pen.goto(p["x"], p["y"])
+            self.pen.color(BG)
+            self.pen.write({"heart": "+", "rapid": "»", "shield": "S"}[p["kind"]],
+                           align="center", font=("Arial", 10, "bold"))
+            if math.hypot(px - p["x"], py - p["y"]) < 25:
+                if p["kind"] == "heart":
+                    self.lives = min(5, self.lives + 1)
+                elif p["kind"] == "rapid":
+                    self.fire_cooldown = -100
+                else:
+                    self.invulnerable = max(self.invulnerable, 250)
+                self.score += 50
+                self.particle_burst(p["x"], p["y"], p["color"], 16, 4)
+                self.powerups.remove(p)
+            elif p["y"] < -HALF_H:
+                self.powerups.remove(p)
+
+    def update_wave(self):
+        if self.boss:
+            return
+        self.spawn_timer -= 1
+        interval = max(18, 65 - self.wave * 4)
+        if self.spawn_timer <= 0:
+            self.spawn_enemy()
+            self.spawn_timer = interval
+        if self.wave % 3 == 0 and not self.boss_spawned and self.score > 0:
+            if self.frame % 150 == 0:
+                self.spawn_boss()
+
+    # ------------------------------- STATES --------------------------------
+
+    def end_game(self):
+        self.game_over = True
+        self.running = False
+        self.best = max(self.best, self.score)
+        self.player.hideturtle()
+        self.particle_burst(*self.player.position(), PINK, 50, 8)
+
+    def draw_game_over(self):
+        self.write(0, 55, "SIGNAL LOST", 32, PINK, "bold")
+        self.write(0, 12, "FINAL SCORE  {:07d}".format(self.score), 15, WHITE, "bold")
+        self.write(0, -20, "BEST THIS SESSION  {:07d}".format(self.best), 11, GOLD)
+        self.write(0, -90, "PRESS ENTER TO REBOOT", 14, CYAN)
+        self.write(0, -125, "ESC TO EXIT", 9, "#8792B2")
+
+    def reset(self):
+        self.score = 0
+        self.lives = 3
+        self.wave = 1
+        self.combo = 0
+        self.combo_timer = 0
+        self.fire_cooldown = 0
+        self.invulnerable = 100
+        self.spawn_timer = 20
+        self.boss = None
+        self.boss_spawned = False
+        self.bullets.clear()
+        self.enemies.clear()
+        self.enemy_bullets.clear()
+        self.powerups.clear()
+        self.particles.clear()
+        self.game_over = False
+        self.paused = False
+        self.player.goto(0, -220)
+        self.player.showturtle()
+
+    # -------------------------------- LOOP ---------------------------------
+
+    def loop(self):
+        if not self.screen._root:
+            return
+
+        self.frame += 1
+        self.update_stars()
+
+        if self.started and not self.game_over and not self.paused:
+            self.move_player()
+            if self.fire_cooldown > 0:
+                self.fire_cooldown -= 1
+            if self.invulnerable > 0:
+                self.invulnerable -= 1
+                self.player.color(WHITE if self.frame % 8 < 4 else CYAN)
+            else:
+                self.player.color(CYAN)
+            if self.combo_timer > 0:
+                self.combo_timer -= 1
+            else:
+                self.combo = 0
+
+            self.update_wave()
+            self.update_bullets()
+            self.update_enemies()
+            self.update_enemy_bullets()
+            self.update_boss()
+            self.update_powerups()
+
+        self.hud() if self.started else None
+        self.update_particles()
+
+        if self.message_timer > 0:
+            self.message_timer -= 1
+            if self.message_timer > 65:
+                self.write(0, 60, "WAVE {} // INCOMING".format(self.wave),
+                           20, GOLD, "bold")
+
+        if self.paused and not self.game_over:
+            self.draw_text_overlay("PAUSED", "Press P when you're ready")
+        if self.game_over:
+            self.draw_game_over()
+
+        if self.shake_enabled and self.shake > 0:
+            self.shake -= 1
+            # A small camera-like flash around the playfield.
+            self.pen.goto(random.randint(-2, 2), random.randint(-2, 2))
+        self.screen.update()
+
+        if self.game_over and "Return" in self.keys:
+            self.reset()
+        self.screen.ontimer(self.loop, int(FPS_DELAY * 1000))
+
+
+if __name__ == "__main__":
+    try:
+        Game()
+        turtle.mainloop()
+    except turtle.Terminator:
+        pass
