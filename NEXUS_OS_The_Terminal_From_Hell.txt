@@ -1,0 +1,654 @@
+"""
+NEXUS OS // THE TERMINAL FROM HELL
+A fictional, interactive desktop simulator made with Python + Tkinter.
+
+Run:
+    python nexus_os.py
+
+No pip installs. Uses only Python's standard library.
+This is a harmless simulation: terminal commands, scans and hacking screens
+are fictional and do not access networks, files, passwords or system settings.
+
+DESKTOP CONTROLS
+    Double-click desktop icons to open apps.
+    Drag window title bars to move windows.
+    Use the taskbar buttons to bring windows forward.
+    Start menu has shortcuts and power options.
+
+TERMINAL COMMANDS
+    help, whoami, date, time, clear, ls, pwd, neofetch, matrix,
+    scan, hack, decrypt, ping, joke, games, about, exit
+"""
+
+import tkinter as tk
+from tkinter import messagebox
+import random
+import time
+import datetime
+import math
+
+# ------------------------------ THEME -------------------------------------
+
+BG = "#080D18"
+PANEL = "#101A2B"
+PANEL2 = "#16243A"
+CYAN = "#50F6E8"
+BLUE = "#5599FF"
+PURPLE = "#B18CFF"
+PINK = "#FF5B9A"
+GREEN = "#8BFFAA"
+YELLOW = "#FFD166"
+RED = "#FF5C70"
+WHITE = "#EAF2FF"
+MUTED = "#8292AE"
+FONT = "Consolas"
+
+# ------------------------------ MAIN APP ----------------------------------
+
+class NexusOS:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("NEXUS OS")
+        self.root.geometry("1050x700")
+        self.root.minsize(800, 550)
+        self.root.configure(bg=BG)
+        self.root.protocol("WM_DELETE_WINDOW", self.shutdown)
+
+        self.desktop = None
+        self.windows = {}
+        self.window_count = 0
+        self.z_counter = 10
+        self.start_menu = None
+        self.booting = True
+        self.boot_lines = [
+            "[ OK ] Initializing NEXUS kernel",
+            "[ OK ] Mounting virtual file system",
+            "[ OK ] Loading graphics subsystem",
+            "[ OK ] Starting user interface",
+            "[ OK ] Establishing imaginary secure session",
+            "[ OK ] Welcome, operator."
+        ]
+        self.boot_index = 0
+        self.boot_screen()
+
+    # ------------------------------ BOOT ----------------------------------
+
+    def boot_screen(self):
+        self.boot = tk.Frame(self.root, bg=BG)
+        self.boot.pack(fill="both", expand=True)
+
+        tk.Label(self.boot, text="N", fg=CYAN, bg=BG,
+                 font=("Arial", 64, "bold")).pack(pady=(75, 0))
+        tk.Label(self.boot, text="N E X U S   O S", fg=WHITE, bg=BG,
+                 font=("Arial", 25, "bold")).pack()
+        tk.Label(self.boot, text="PERSONAL SYSTEM INTERFACE // BUILD 26.11",
+                 fg=MUTED, bg=BG, font=(FONT, 9)).pack(pady=8)
+
+        self.boot_log = tk.Label(self.boot, text="", fg=GREEN, bg=BG,
+                                 font=(FONT, 10), justify="left")
+        self.boot_log.pack(pady=35)
+
+        self.progress = tk.Canvas(self.boot, width=360, height=7,
+                                  bg=PANEL2, highlightthickness=0)
+        self.progress.pack(pady=10)
+        self.progress_bar = self.progress.create_rectangle(
+            0, 0, 0, 7, fill=CYAN, outline="")
+
+        self.root.after(350, self.boot_step)
+
+    def boot_step(self):
+        if not self.booting:
+            return
+        self.boot_index += 1
+        visible = self.boot_lines[:self.boot_index]
+        self.boot_log.config(text="\n".join(visible))
+        self.progress.coords(self.progress_bar, 0, 0,
+                             360 * self.boot_index / len(self.boot_lines), 7)
+        if self.boot_index < len(self.boot_lines):
+            self.root.after(420, self.boot_step)
+        else:
+            self.root.after(700, self.load_desktop)
+
+    # ----------------------------- DESKTOP --------------------------------
+
+    def load_desktop(self):
+        self.booting = False
+        self.boot.destroy()
+        self.desktop = tk.Frame(self.root, bg=BG)
+        self.desktop.pack(fill="both", expand=True)
+
+        # Wallpaper grid
+        self.wall = tk.Canvas(self.desktop, bg=BG, highlightthickness=0)
+        self.wall.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.draw_wallpaper()
+
+        # Desktop title
+        tk.Label(self.desktop, text="NEXUS", fg="#1A304A", bg=BG,
+                 font=("Arial", 48, "bold")).place(x=28, y=20)
+        tk.Label(self.desktop, text="SYSTEM ONLINE  /  OPERATOR SESSION",
+                 fg=MUTED, bg=BG, font=(FONT, 9)).place(x=34, y=90)
+
+        # Desktop icons
+        self.make_icon("⌨", "Terminal", 45, 145,
+                       lambda: self.open_terminal())
+        self.make_icon("▤", "Files", 45, 245,
+                       lambda: self.open_files())
+        self.make_icon("◎", "Browser", 45, 345,
+                       lambda: self.open_browser())
+        self.make_icon("⚙", "Settings", 45, 445,
+                       lambda: self.open_settings())
+        self.make_icon("◈", "Mini game", 145, 145,
+                       lambda: self.open_game())
+        self.make_icon("⌁", "System scan", 145, 245,
+                       lambda: self.open_scan())
+
+        # Taskbar
+        self.taskbar = tk.Frame(self.desktop, bg="#0D1727",
+                                height=48, highlightbackground="#233653",
+                                highlightthickness=1)
+        self.taskbar.pack(side="bottom", fill="x")
+        self.taskbar.pack_propagate(False)
+
+        self.start_button = tk.Button(
+            self.taskbar, text=" ◈  NEXUS ", command=self.toggle_start,
+            bg=PANEL2, fg=CYAN, activebackground="#263B59",
+            activeforeground=WHITE, relief="flat", font=(FONT, 10, "bold"),
+            padx=12, pady=7)
+        self.start_button.pack(side="left", padx=7, pady=5)
+
+        self.task_buttons = tk.Frame(self.taskbar, bg="#0D1727")
+        self.task_buttons.pack(side="left", fill="y")
+
+        self.clock = tk.Label(self.taskbar, text="", fg=WHITE, bg="#0D1727",
+                              font=(FONT, 10), padx=14)
+        self.clock.pack(side="right", fill="y")
+        self.update_clock()
+
+        self.root.bind("<Control-Alt-t>", lambda e: self.open_terminal())
+        self.root.bind("<Escape>", lambda e: self.close_start())
+        self.root.bind("<F11>", self.toggle_fullscreen)
+
+        self.open_welcome()
+
+    def draw_wallpaper(self):
+        self.wall.delete("all")
+        w = self.root.winfo_width()
+        h = self.root.winfo_height()
+        for x in range(0, max(w, 1000), 40):
+            self.wall.create_line(x, 0, x, h, fill="#101D30")
+        for y in range(0, max(h, 700), 40):
+            self.wall.create_line(0, y, w, y, fill="#101D30")
+        self.wall.create_oval(w-420, 80, w+100, 600,
+                              outline="#142B43", width=2)
+        self.wall.create_oval(w-370, 130, w+50, 550,
+                              outline="#142B43", width=2)
+        self.wall.create_oval(w-320, 180, w, 500,
+                              outline="#19364F", width=2)
+
+    def make_icon(self, symbol, label, x, y, command):
+        holder = tk.Frame(self.desktop, bg=BG, width=80, height=85)
+        holder.place(x=x, y=y)
+        btn = tk.Button(holder, text=symbol, command=command,
+                        bg="#14243A", fg=CYAN, activebackground="#263D5A",
+                        activeforeground=WHITE, relief="flat",
+                        font=("Arial", 22, "bold"), width=3, height=1)
+        btn.pack()
+        tk.Label(holder, text=label, fg=WHITE, bg=BG,
+                 font=(FONT, 8)).pack(pady=4)
+        btn.bind("<Double-Button-1>", lambda e: command())
+
+    def update_clock(self):
+        if not self.desktop or not self.desktop.winfo_exists():
+            return
+        self.clock.config(text=datetime.datetime.now().strftime("%a  %H:%M:%S"))
+        self.root.after(1000, self.update_clock)
+
+    def toggle_fullscreen(self, event=None):
+        self.root.attributes("-fullscreen",
+                             not self.root.attributes("-fullscreen"))
+
+    # --------------------------- WINDOW MANAGER ----------------------------
+
+    def make_window(self, title, width=600, height=420, color=CYAN):
+        self.close_start()
+        self.window_count += 1
+        key = "window{}".format(self.window_count)
+
+        win = tk.Frame(self.desktop, bg=PANEL, highlightbackground=color,
+                       highlightthickness=1)
+        x = 210 + (self.window_count * 28) % 250
+        y = 80 + (self.window_count * 22) % 160
+        win.place(x=x, y=y, width=width, height=height)
+        win.lift()
+
+        bar = tk.Frame(win, bg="#1A2B43", height=34)
+        bar.pack(fill="x")
+        bar.pack_propagate(False)
+        tk.Label(bar, text="  ◈  " + title, fg=color, bg="#1A2B43",
+                 font=(FONT, 9, "bold")).pack(side="left", pady=8)
+        close = tk.Button(bar, text="✕", command=lambda: self.close_window(key),
+                          bg="#1A2B43", fg=PINK, activebackground=RED,
+                          activeforeground=WHITE, relief="flat",
+                          font=(FONT, 10, "bold"), padx=10)
+        close.pack(side="right", fill="y")
+
+        body = tk.Frame(win, bg=PANEL)
+        body.pack(fill="both", expand=True)
+
+        # Drag window by its title bar.
+        def start_drag(event):
+            win._drag_x = event.x_root - win.winfo_x()
+            win._drag_y = event.y_root - win.winfo_y()
+            self.focus_window(win)
+
+        def drag(event):
+            nx = event.x_root - win._drag_x
+            ny = event.y_root - win._drag_y
+            nx = max(0, min(nx, self.root.winfo_width() - 100))
+            ny = max(0, min(ny, self.root.winfo_height() - 100))
+            win.place(x=nx, y=ny)
+
+        bar.bind("<Button-1>", start_drag)
+        bar.bind("<B1-Motion>", drag)
+        for child in bar.winfo_children():
+            child.bind("<Button-1>", start_drag)
+            child.bind("<B1-Motion>", drag)
+
+        win.bind("<Button-1>", lambda e: self.focus_window(win))
+        self.windows[key] = {"frame": win, "title": title}
+        task = tk.Button(self.task_buttons, text=title[:12],
+                         command=lambda: self.focus_window(win),
+                         bg="#17263B", fg=WHITE, relief="flat",
+                         font=(FONT, 8), padx=8)
+        task.pack(side="left", padx=3, pady=8)
+        self.windows[key]["task"] = task
+        self.focus_window(win)
+        return body, key
+
+    def focus_window(self, win):
+        win.lift()
+
+    def close_window(self, key):
+        item = self.windows.pop(key, None)
+        if item:
+            item["frame"].destroy()
+            item["task"].destroy()
+
+    # ----------------------------- START MENU ------------------------------
+
+    def toggle_start(self):
+        if self.start_menu and self.start_menu.winfo_exists():
+            self.close_start()
+            return
+        self.start_menu = tk.Frame(self.desktop, bg="#14243A",
+                                   highlightbackground=CYAN,
+                                   highlightthickness=1)
+        self.start_menu.place(x=8, rely=1.0, y=-58, anchor="sw",
+                              width=245, height=340)
+        tk.Label(self.start_menu, text="NEXUS MENU", fg=CYAN,
+                 bg="#14243A", font=(FONT, 12, "bold")).pack(pady=14)
+        options = [
+            ("⌨  Terminal", self.open_terminal),
+            ("▤  File explorer", self.open_files),
+            ("◎  Browser", self.open_browser),
+            ("⚙  Settings", self.open_settings),
+            ("◈  Mini game", self.open_game),
+            ("⌁  System scan", self.open_scan),
+        ]
+        for label, command in options:
+            tk.Button(self.start_menu, text=label, command=command,
+                      bg="#1B304B", fg=WHITE, activebackground="#294665",
+                      activeforeground=CYAN, relief="flat",
+                      anchor="w", font=(FONT, 9), padx=15
+                      ).pack(fill="x", padx=10, pady=3)
+        tk.Button(self.start_menu, text="⏻  Shut down",
+                  command=self.shutdown, bg="#351C31", fg=PINK,
+                  relief="flat", font=(FONT, 9, "bold")
+                  ).pack(fill="x", padx=10, pady=(12, 8))
+
+    def close_start(self):
+        if self.start_menu and self.start_menu.winfo_exists():
+            self.start_menu.destroy()
+        self.start_menu = None
+
+    # ------------------------------- WELCOME -------------------------------
+
+    def open_welcome(self):
+        body, key = self.make_window("Welcome to NEXUS", 570, 370, CYAN)
+        tk.Label(body, text="SYSTEM ONLINE", fg=GREEN, bg=PANEL,
+                 font=(FONT, 18, "bold")).pack(pady=(32, 8))
+        tk.Label(body, text="Welcome back, Operator.", fg=WHITE, bg=PANEL,
+                 font=("Arial", 17)).pack()
+        tk.Label(body, text="Your desktop is ready. Nothing here is connected\n"
+                 "to the real internet or your system files.",
+                 fg=MUTED, bg=PANEL, font=(FONT, 9),
+                 justify="center").pack(pady=12)
+        tk.Button(body, text="OPEN TERMINAL  →",
+                  command=self.open_terminal, bg="#153C49", fg=CYAN,
+                  activebackground="#245D68", relief="flat",
+                  font=(FONT, 10, "bold"), padx=20, pady=10).pack(pady=12)
+        tk.Label(body, text="TIP: Try the command  help",
+                 fg=YELLOW, bg=PANEL, font=(FONT, 9)).pack()
+
+    # -------------------------------- APPS ---------------------------------
+
+    def open_terminal(self):
+        body, key = self.make_window("NEXUS Terminal", 690, 470, GREEN)
+        output = tk.Text(body, bg="#050A12", fg=GREEN, insertbackground=WHITE,
+                         font=(FONT, 9), relief="flat", wrap="word",
+                         padx=12, pady=10)
+        output.pack(fill="both", expand=True, padx=8, pady=(8, 4))
+        output.insert("end", "NEXUS TERMINAL [Version 26.11]\n")
+        output.insert("end", "Fictional command simulator. Type 'help'.\n\n")
+        output.config(state="disabled")
+
+        row = tk.Frame(body, bg=PANEL)
+        row.pack(fill="x", padx=8, pady=(0, 8))
+        tk.Label(row, text="operator@nexus:~$", fg=CYAN,
+                 bg=PANEL, font=(FONT, 9)).pack(side="left")
+        entry = tk.Entry(row, bg="#0A1220", fg=WHITE,
+                         insertbackground=WHITE, relief="flat",
+                         font=(FONT, 10))
+        entry.pack(side="left", fill="x", expand=True, padx=8, ipady=6)
+        entry.focus_set()
+
+        def print_line(text, color=None):
+            output.config(state="normal")
+            output.insert("end", str(text) + "\n")
+            if color:
+                start = output.index("end-2l")
+                output.tag_add("special", start, "end-1c")
+                output.tag_config("special", foreground=color)
+            output.see("end")
+            output.config(state="disabled")
+
+        def execute(event=None):
+            command = entry.get().strip()
+            if not command:
+                return
+            entry.delete(0, "end")
+            print_line("operator@nexus:~$ " + command, CYAN)
+            parts = command.lower().split()
+            cmd = parts[0]
+            args = parts[1:]
+
+            if cmd == "help":
+                print_line("AVAILABLE COMMANDS")
+                print_line(" help       show this command list")
+                print_line(" whoami     identify current operator")
+                print_line(" date/time  show local date or time")
+                print_line(" clear      clear terminal")
+                print_line(" ls / pwd  virtual directory listing")
+                print_line(" neofetch   system information")
+                print_line(" matrix     animated-looking text burst")
+                print_line(" scan       run fictional system scan")
+                print_line(" hack       launch harmless movie-style simulation")
+                print_line(" decrypt    decode a demo message")
+                print_line(" ping       simulate a network response")
+                print_line(" joke       receive questionable wisdom")
+                print_line(" games      list desktop mini-games")
+                print_line(" about      about this simulation")
+                print_line(" exit       close this terminal")
+            elif cmd == "whoami":
+                print_line("OPERATOR: IB RAX // ACCESS LEVEL: LEGENDARY", YELLOW)
+            elif cmd == "date":
+                print_line(datetime.datetime.now().strftime("%A, %d %B %Y"))
+            elif cmd == "time":
+                print_line(datetime.datetime.now().strftime("%H:%M:%S"))
+            elif cmd == "clear":
+                output.config(state="normal")
+                output.delete("1.0", "end")
+                output.config(state="disabled")
+            elif cmd == "ls":
+                print_line("Desktop/   Documents/   Downloads/   secret_lab/")
+                print_line("readme.txt   classified_demo.dat   vibes.exe")
+            elif cmd == "pwd":
+                print_line("/home/operator")
+            elif cmd == "neofetch":
+                print_line("       /\\       NEXUS OS 26.11")
+                print_line("      /  \\      Host: Python Virtual Desktop")
+                print_line("     / /\\ \\     Kernel: Imaginary 6.0")
+                print_line("    / ____ \\    Shell: nexus-shell")
+                print_line("   /_/    \\_\\   Theme: NEON DARK")
+                print_line("                 Status: suspiciously productive", CYAN)
+            elif cmd == "matrix":
+                self.matrix_effect(print_line)
+            elif cmd == "scan":
+                self.fake_scan(print_line)
+            elif cmd == "hack":
+                self.fake_hack(print_line)
+            elif cmd == "decrypt":
+                secret = "Vjg"  # intentionally simple demo cipher
+                plain = "".join(chr(ord(c) - 2) for c in secret)
+                print_line("Decrypting demo payload...")
+                print_line("MESSAGE: " + plain + " N G O", GREEN)
+                print_line("Hint: this is a toy Caesar-shift demo.")
+            elif cmd == "ping":
+                target = args[0] if args else "nexus.local"
+                print_line("Pinging {} [SIMULATED]".format(target))
+                for _ in range(3):
+                    print_line("Reply: time={}ms TTL=64".format(
+                        random.randint(8, 42)))
+                print_line("Packets: Sent = 3, Received = 3, Lost = 0")
+            elif cmd == "joke":
+                print_line(random.choice([
+                    "There are 10 kinds of people: those who understand binary and those who don't.",
+                    "I told my computer I needed a break. It said: no problem, I'll go to sleep.",
+                    "404: Motivation not found.",
+                    "The keyboard is innocent. The user is the bug."
+                ]), YELLOW)
+            elif cmd == "games":
+                print_line("Available: CLICK RUSH (desktop icon: Mini game)")
+            elif cmd == "about":
+                print_line("NEXUS OS is a fictional desktop simulator.")
+                print_line("It does not hack, scan, or connect to anything.")
+            elif cmd == "exit":
+                self.close_window(key)
+            else:
+                print_line("Command not found: {}. Type help.".format(cmd), PINK)
+
+        entry.bind("<Return>", execute)
+
+    def matrix_effect(self, printer):
+        chars = "01ABCDEF#$%&"
+        printer("".join(random.choice(chars) for _ in range(65)), GREEN)
+        printer("".join(random.choice(chars) for _ in range(65)), CYAN)
+        printer("THE GRID IS JUST NUMBERS WE AGREED TO FEAR.", PURPLE)
+
+    def fake_scan(self, printer):
+        printer("Starting fictional diagnostic scan...")
+        modules = ["Memory", "Graphics", "Virtual storage",
+                   "Imaginary firewall", "Coffee subsystem"]
+        for module in modules:
+            printer("[ OK ] {} ... CLEAN".format(module), GREEN)
+        printer("Threats found: 0")
+        printer("Productivity detected: questionable.", YELLOW)
+
+    def fake_hack(self, printer):
+        printer("INITIALIZING MOVIE HACK SEQUENCE", PINK)
+        for label in ["Bypassing fictional firewall",
+                      "Decrypting pretend access token",
+                      "Synchronizing imaginary satellites",
+                      "Making the screen look extremely important"]:
+            printer("[SIM] " + label + " ... DONE", CYAN)
+        printer("ACCESS GRANTED: THE SNACK DATABASE", GREEN)
+        printer("WARNING: This is only an animation. No systems accessed.")
+
+    def open_files(self):
+        body, key = self.make_window("Virtual File Explorer", 570, 390, BLUE)
+        tk.Label(body, text="⌂  /home/operator", fg=CYAN, bg=PANEL,
+                 font=(FONT, 11, "bold")).pack(anchor="w", padx=18, pady=14)
+        files = [
+            ("📁", "Desktop", "Folder"),
+            ("📁", "Documents", "Folder"),
+            ("📁", "Downloads", "Folder"),
+            ("📄", "readme.txt", "2 KB"),
+            ("🔒", "classified_demo.dat", "Encrypted demo"),
+            ("⚙", "vibes.exe", "Definitely not malware")
+        ]
+        for icon, name, detail in files:
+            row = tk.Frame(body, bg=PANEL2)
+            row.pack(fill="x", padx=14, pady=3)
+            tk.Label(row, text=icon + "  " + name, fg=WHITE,
+                     bg=PANEL2, font=(FONT, 9), width=29,
+                     anchor="w").pack(side="left", padx=8, pady=8)
+            tk.Label(row, text=detail, fg=MUTED, bg=PANEL2,
+                     font=(FONT, 8)).pack(side="right", padx=12)
+        tk.Label(body, text="Virtual files only. Your real files are untouched.",
+                 fg=YELLOW, bg=PANEL, font=(FONT, 8)).pack(pady=10)
+
+    def open_browser(self):
+        body, key = self.make_window("NEXUS Browser", 620, 420, PURPLE)
+        tk.Label(body, text="◉  NEXUS BROWSER", fg=PURPLE, bg=PANEL,
+                 font=(FONT, 15, "bold")).pack(pady=18)
+        address = tk.Entry(body, bg="#0A1220", fg=WHITE,
+                           insertbackground=WHITE, relief="flat",
+                           font=(FONT, 10))
+        address.pack(fill="x", padx=20, ipady=8)
+        address.insert(0, "nexus://home")
+        page = tk.Label(body, text="WELCOME TO THE VOID\n\n"
+                         "This browser is intentionally offline.\n"
+                         "Try typing: nexus://secret",
+                         fg=WHITE, bg=PANEL, font=(FONT, 12),
+                         justify="center")
+        page.pack(expand=True)
+
+        def go():
+            url = address.get().strip()
+            if url == "nexus://secret":
+                page.config(text="🔐 SECRET PAGE UNLOCKED\n\n"
+                            "You found the hidden page.\n"
+                            "Achievement: Curious Operator.", fg=GREEN)
+            elif url == "nexus://home":
+                page.config(text="WELCOME TO THE VOID\n\n"
+                            "A browser with absolutely no distractions.", fg=WHITE)
+            else:
+                page.config(text="404 // SIMULATED PAGE NOT FOUND\n\n"
+                            "This browser does not access the internet.", fg=PINK)
+        tk.Button(body, text="GO", command=go, bg="#26345A", fg=PURPLE,
+                  relief="flat", font=(FONT, 9, "bold")).pack(pady=10)
+
+    def open_settings(self):
+        body, key = self.make_window("Control Center", 520, 390, YELLOW)
+        tk.Label(body, text="CONTROL CENTER", fg=YELLOW, bg=PANEL,
+                 font=(FONT, 16, "bold")).pack(pady=18)
+        tk.Label(body, text="OPERATOR PROFILE: IB RAX\n"
+                 "SYSTEM THEME: NEON DARK\n"
+                 "NETWORK: OFFLINE SIMULATION\n"
+                 "SECURITY: PRETENDLY SECURE\n"
+                 "BUILD: 26.11.30",
+                 fg=WHITE, bg=PANEL, font=(FONT, 10),
+                 justify="left").pack(pady=12)
+        tk.Button(body, text="CHANGE ACCENT COLOR",
+                  command=self.change_accent, bg="#29344B", fg=CYAN,
+                  relief="flat", font=(FONT, 9), padx=12, pady=8).pack(pady=8)
+        tk.Label(body, text="Tip: F11 toggles fullscreen.",
+                 fg=MUTED, bg=PANEL, font=(FONT, 8)).pack(pady=8)
+
+    def change_accent(self):
+        colors = [CYAN, PINK, PURPLE, GREEN, YELLOW, BLUE]
+        messagebox.showinfo("NEXUS Theme",
+                            "Accent color rotation: " + random.choice(colors))
+
+    def open_scan(self):
+        body, key = self.make_window("System Diagnostics", 550, 400, GREEN)
+        tk.Label(body, text="DIAGNOSTIC CENTER", fg=GREEN, bg=PANEL,
+                 font=(FONT, 15, "bold")).pack(pady=20)
+        result = tk.Label(body, text="Ready to inspect virtual subsystems.",
+                          fg=WHITE, bg=PANEL, font=(FONT, 10))
+        result.pack(pady=10)
+        bar = tk.Canvas(body, width=390, height=14, bg=PANEL2,
+                        highlightthickness=0)
+        bar.pack(pady=18)
+        rect = bar.create_rectangle(0, 0, 0, 14, fill=GREEN, outline="")
+
+        def run_scan():
+            result.config(text="Scanning fictional subsystems...")
+            def step(i=0):
+                bar.coords(rect, 0, 0, 390 * i / 100, 14)
+                if i < 100:
+                    self.root.after(22, lambda: step(i + 4))
+                else:
+                    result.config(text="COMPLETE: ALL VIRTUAL SYSTEMS NOMINAL",
+                                  fg=GREEN)
+            step()
+        tk.Button(body, text="RUN DIAGNOSTICS", command=run_scan,
+                  bg="#173B32", fg=GREEN, relief="flat",
+                  font=(FONT, 10, "bold"), padx=18, pady=10).pack(pady=12)
+        tk.Label(body, text="Simulation only. No real hardware is tested.",
+                 fg=MUTED, bg=PANEL, font=(FONT, 8)).pack()
+
+    def open_game(self):
+        body, key = self.make_window("CLICK RUSH // Mini Game", 480, 380, PINK)
+        tk.Label(body, text="CLICK RUSH", fg=PINK, bg=PANEL,
+                 font=(FONT, 19, "bold")).pack(pady=16)
+        score_label = tk.Label(body, text="SCORE: 0     TIME: 15",
+                               fg=WHITE, bg=PANEL, font=(FONT, 11))
+        score_label.pack()
+        arena = tk.Frame(body, bg="#070C16", height=210)
+        arena.pack(fill="both", expand=True, padx=14, pady=12)
+        arena.pack_propagate(False)
+        score = {"value": 0}
+        remaining = {"value": 15}
+        active = {"value": False}
+        target = tk.Button(arena, text="CLICK ME", bg="#4B1D43",
+                           fg=WHITE, activebackground=PINK,
+                           relief="flat", font=(FONT, 11, "bold"))
+
+        def move_target():
+            if not active["value"]:
+                return
+            arena.update_idletasks()
+            aw = max(250, arena.winfo_width())
+            ah = max(150, arena.winfo_height())
+            target.place(x=random.randint(5, max(6, aw - 105)),
+                         y=random.randint(5, max(6, ah - 45)))
+
+        def hit():
+            if active["value"]:
+                score["value"] += 1
+                score_label.config(text="SCORE: {}     TIME: {}".format(
+                    score["value"], remaining["value"]))
+                move_target()
+
+        target.config(command=hit)
+
+        def tick():
+            if not active["value"]:
+                return
+            remaining["value"] -= 1
+            score_label.config(text="SCORE: {}     TIME: {}".format(
+                score["value"], remaining["value"]))
+            if remaining["value"] <= 0:
+                active["value"] = False
+                target.place_forget()
+                score_label.config(text="TIME UP! FINAL SCORE: {}".format(
+                    score["value"]), fg=YELLOW)
+            else:
+                self.root.after(1000, tick)
+
+        def start():
+            score["value"] = 0
+            remaining["value"] = 15
+            active["value"] = True
+            score_label.config(text="SCORE: 0     TIME: 15", fg=WHITE)
+            move_target()
+            tick()
+        tk.Button(body, text="START / RESTART  (15 SECONDS)",
+                  command=start, bg="#45203C", fg=PINK,
+                  relief="flat", font=(FONT, 9, "bold"),
+                  padx=12, pady=7).pack(pady=(0, 10))
+
+    # ------------------------------ SHUTDOWN -------------------------------
+
+    def shutdown(self):
+        if messagebox.askyesno("NEXUS OS", "Shut down NEXUS OS?"):
+            self.root.destroy()
+
+
+# --------------------------------- START -----------------------------------
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = NexusOS(root)
+    root.mainloop()
